@@ -1,0 +1,42 @@
+name: Build Morphe patches
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Expand Kotlin patch source
+        run: |
+          mkdir -p patches/src/main/kotlin/local/privacy/ah
+          gzip -dc patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz \
+            > patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt
+
+      - name: Build Morphe patch bundle
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew buildAndroid --no-daemon
+
+      - name: Upload .mpp bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: albert-heijn-privacy-patches
+          path: patches/build/libs/patches-*.mpp
+          if-no-files-found: error
