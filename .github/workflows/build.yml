@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -28,15 +28,22 @@ jobs:
           gzip -dc patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz \
             > patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt
 
-      - name: Build Morphe patch bundle
+      - name: Build Morphe patch bundle and source catalogue
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew buildAndroid --no-daemon
+          GITHUB_ACTOR: \${{ github.actor }}
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew buildAndroid generatePatchesList --no-daemon
 
-      - name: Upload .mpp bundle
+      - name: Verify generated catalogue
+        run: |
+          test -s patches-list.json
+          jq -e '.patches | length > 0' patches-list.json
+
+      - name: Upload .mpp bundle and source catalogue
         uses: actions/upload-artifact@v4
         with:
           name: albert-heijn-privacy-patches
-          path: patches/build/libs/patches-*.mpp
+          path: |
+            patches/build/libs/patches-*.mpp
+            patches-list.json
           if-no-files-found: error
