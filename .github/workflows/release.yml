@@ -1,5 +1,9 @@
 name: Publish Morphe source
 
+concurrency:
+  group: morphe-source-release-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
