@@ -39,11 +39,14 @@ jobs:
           test -s patches-list.json
           jq -e '.patches | length > 0' patches-list.json
 
+      - name: Verify actual patch bundle
+        run: test -s patches/build/libs/patches-0.1.0.mpp
+
       - name: Upload .mpp bundle and source catalogue
         uses: actions/upload-artifact@v4
         with:
           name: albert-heijn-privacy-patches
           path: |
-            patches/build/libs/patches-*.mpp
+            patches/build/libs/patches-0.1.0.mpp
             patches-list.json
           if-no-files-found: error
