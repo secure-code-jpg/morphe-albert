@@ -1,0 +1,7 @@
+{
+  "version": "0.1.0",
+  "created_at": "",
+  "description": "Albert Heijn 9.50.0 privacy patches for Morphe. Version-locked experimental patch source; selected telemetry suppression, not complete tracker or Google SDK removal.",
+  "download_url": "https://github.com/secure-code-jpg/morphe-albert/releases/download/v0.1.0/patches-0.1.0.mpp",
+  "signature_download_url": ""
+}

@@ -1,0 +1,12 @@
+.gradle/
+**/build/
+.idea/
+.vscode/
+local.properties
+node_modules/
+*.apk
+*.apks
+*.apkm
+*.xapk
+*.mpp
+morphe-signing.key
