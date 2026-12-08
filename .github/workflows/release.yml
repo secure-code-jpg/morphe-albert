@@ -62,6 +62,8 @@ jobs:
             git commit -m "chore: update Morphe source metadata [skip ci]"
             git push
           fi
+          # Remove the incorrectly published sources archive from the initial release.
+          gh release delete-asset "v${VERSION}" "patches-${VERSION}-sources.mpp" --yes || true
 
       - name: Publish .mpp release
         env:
@@ -69,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="0.1.0"
-          ASSET="$(find patches/build/libs -maxdepth 1 -type f -name "patches-*.mpp" -print -quit)"
+          ASSET="patches/build/libs/patches-${VERSION}.mpp"
           test -n "$ASSET"
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
             gh release upload "v${VERSION}" "$ASSET" --clobber
