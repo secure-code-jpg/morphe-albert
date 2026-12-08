@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -33,11 +33,16 @@ jobs:
           gzip -dc patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz \
             > patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt
 
-      - name: Build patch bundle and source list
+      - name: Build patch bundle and source catalogue
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: \${{ github.actor }}
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew buildAndroid generatePatchesList --no-daemon
+
+      - name: Verify generated catalogue
+        run: |
+          test -s patches-list.json
+          jq -e '.patches | length > 0' patches-list.json
 
       - name: Update source metadata
         run: |
@@ -46,7 +51,7 @@ jobs:
           CREATED_AT="$(date -u +%Y-%m-%dT%H:%M:%S)"
           jq --arg version "$VERSION" \
              --arg created_at "$CREATED_AT" \
-             --arg download_url "https://github.com/secure-code-jpg/morphe-albert/releases/download/v${VERSION}/patches-${VERSION}.mpp" \
+             --arg download_url "https://github.com/secure-code-jpg/morphe-albert/releases/download/v\${VERSION}/patches-\${VERSION}.mpp" \
              '.version = $version | .created_at = $created_at | .download_url = $download_url' \
              patches-bundle.json > patches-bundle.json.tmp
           mv patches-bundle.json.tmp patches-bundle.json
@@ -60,16 +65,16 @@ jobs:
 
       - name: Publish .mpp release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           VERSION="0.1.0"
           ASSET="$(find patches/build/libs -maxdepth 1 -type f -name "patches-*.mpp" -print -quit)"
           test -n "$ASSET"
-          if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            gh release upload "v${VERSION}" "$ASSET" --clobber
+          if gh release view "v\${VERSION}" >/dev/null 2>&1; then
+            gh release upload "v\${VERSION}" "$ASSET" --clobber
           else
-            gh release create "v${VERSION}" "$ASSET" \
-              --title "Albert Heijn Privacy Patches v${VERSION}" \
+            gh release create "v\${VERSION}" "$ASSET" \
+              --title "Albert Heijn Privacy Patches v\${VERSION}" \
               --notes "Initial Morphe patch bundle for Albert Heijn 9.50.0. Experimental and version-locked. Selected tracker suppression only; not a complete tracker or Google SDK removal."
           fi
