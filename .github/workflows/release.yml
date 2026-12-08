@@ -62,8 +62,6 @@ jobs:
             git commit -m "chore: update Morphe source metadata [skip ci]"
             git push
           fi
-          # Remove the incorrectly published sources archive from the initial release.
-          gh release delete-asset "v${VERSION}" "patches-${VERSION}-sources.mpp" --yes || true
 
       - name: Publish .mpp release
         env:
@@ -72,7 +70,7 @@ jobs:
           set -euo pipefail
           VERSION="0.1.0"
           ASSET="patches/build/libs/patches-${VERSION}.mpp"
-          test -n "$ASSET"
+          test -s "$ASSET"
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
             gh release upload "v${VERSION}" "$ASSET" --clobber
           else
@@ -80,3 +78,5 @@ jobs:
               --title "Albert Heijn Privacy Patches v${VERSION}" \
               --notes "Initial Morphe patch bundle for Albert Heijn 9.50.0. Experimental and version-locked. Selected tracker suppression only; not a complete tracker or Google SDK removal."
           fi
+          # Remove the wrong sources archive published by the first release attempt.
+          gh release delete-asset "v${VERSION}" "patches-${VERSION}-sources.mpp" --yes || true
