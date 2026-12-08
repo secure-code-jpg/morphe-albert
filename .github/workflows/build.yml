@@ -30,8 +30,8 @@ jobs:
 
       - name: Build Morphe patch bundle
         env:
-          GITHUB_ACTOR: \${{ github.actor }}
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew buildAndroid --no-daemon
 
       - name: Upload .mpp bundle
