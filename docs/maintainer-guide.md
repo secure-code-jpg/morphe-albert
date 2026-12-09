@@ -1,8 +1,8 @@
 # Maintainer guide
 
-This guide describes the repository as inspected on main at 2620ccd4db0d701ecf20c2c84d017f51b50cb8456e1cf804f295eb02854d76c6, with the project naming and documentation cleanup in this PR. It is an independent, unofficial Morphe patch project, not an Albert Heijn client or SDK distribution.
+This guide describes the repository as inspected on main at cfb5416ecbe6331bcc869d63160b2dcf5099f37c0eac5b04a47c69fac8473075, with the project naming and documentation cleanup in this PR. It is an independent, unofficial Morphe patch project, not an Albert Heijn client or SDK distribution.
 
-**Status:** experimental. The existing v0.1.0 release and source metadata predate mandatory signed releases. [Runtime validation](runtime-validation.md) starts with NOT RUN records; no production-readiness, tracker-free or Google-free claim is justified. The privacy coverage audit is pending separately in PR #5 (docs/tracking-coverage.md); link it once it exists on main. Follow the version-specific source and current workflows if they differ from older documentation.
+**Status:** experimental. The existing v0.1.0 release and source metadata predate mandatory signed releases. [Runtime validation](runtime-validation.md) starts with NOT RUN records; no production-readiness, tracker-free or Google-free claim is justified. The [privacy coverage audit](tracking-coverage.md) records static findings against its pinned source baseline and original archive; do not treat those findings as runtime proof. Follow the version-specific source and current workflows if they differ from older documentation.
 
 ## 1. Repository architecture
 
@@ -18,7 +18,7 @@ This guide describes the repository as inspected on main at 2620ccd4db0d701ecf20
 | [PrivacyPatches.kt.gz][G] | Generated compatibility copy of the Kotlin source; never edit independently. |
 | [PatchListGenerator.kt][L] | Loads patch declarations from the JVM JAR and writes the root patches-list.json. |
 | extensions/proguard-rules.pro | Extension shrinker configuration referenced by the settings plugin. |
-| tools/ | Source compression, verification and legacy expansion entry point. |
+| tools/ | Source compression, verification and legacy expansion entry point; catalogue/bundle validator and its negative-test fixtures. |
 | [patches-list.json](../patches-list.json) | Generated catalogue of the published patch names, options, defaults, package compatibility and bundle version. |
 | [patches-bundle.json](../patches-bundle.json) | Published source discovery metadata, including release version, asset URL and signing metadata when available. |
 | [.github/workflows/build.yml][B] | PR/main build check and artifact upload. |
@@ -47,11 +47,11 @@ Edit only patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt for future 
 
 Commit the canonical source and regenerated gzip together. The compressor uses GNU gzip -n -9, writes via a temporary file and replaces the generated copy; -n omits timestamp and filename. The verifier decompresses into a temporary file and compares bytes without modifying the Kotlin. Git attributes enforce LF for Kotlin and treat gzip as binary. The legacy sh tools/expand-source.sh command now invokes the verifier and never overwrites Kotlin. Missing/mismatched copies are errors; regenerate from the reviewed canonical file, never reconstruct over an edited canonical file.
 
-**Current CI limitation:** both workflows still directly decompress the gzip over the readable Kotlin in their clean checkouts. Therefore a CI build alone does not guarantee the canonical and compressed copies match. Require the local verification command before submission; fixing workflow behaviour is separate maintenance work, not part of this cleanup.
+**Current CI behaviour:** the build workflow now runs the non-destructive source verifier before compilation. The release workflow still directly decompresses gzip over the Kotlin in its clean checkout, so require a successful source consistency check on the exact reviewed tag commit before publication. Release workflow changes are outside this cleanup.
 
 ## 4. Build locally
 
-Use a trusted clone, Java 21, Git, GNU gzip, a POSIX shell and network access for the pinned Gradle wrapper and dependency repositories. jq and unzip are useful for checking the catalogue and MPP; Android SDK build tools and an offline DEX inspector are required for app compatibility investigations, not for an ordinary patch bundle build.
+Use a trusted clone, Java 21, Git, GNU gzip, Bash, jq, Python 3, a POSIX shell and network access for the pinned Gradle wrapper and dependency repositories. unzip is useful for inspecting the MPP; Android SDK build tools and an offline DEX inspector are required for app compatibility investigations, not for an ordinary patch bundle build.
 
 The GitHub Packages repository in settings.gradle.kts accepts Gradle properties gpr.user/gpr.key or environment variables GITHUB_ACTOR/GITHUB_TOKEN. Configure a least-privilege package-read credential in a protected user-level Gradle configuration or shell environment, not the tracked gradle.properties, command-line history, logs or PR. Avoid exporting the signing key for ordinary development builds. If credentials or network access are unavailable, record the build as blocked instead of claiming a pass.
 
@@ -59,12 +59,13 @@ From the repository root:
 
     java -version
     sh tools/verify-source.sh
+    bash tools/validate-catalogue.sh --published
+    bash tools/test-validate-catalogue.sh
     ./gradlew :patches:clean :patches:buildAndroid :patches:generatePatchesList --no-daemon
 
 On Windows use gradlew.bat for Gradle commands and a suitable shell/GNU gzip environment for source scripts. The release workflow uses a clean build, no build/configuration cache and reruns tasks; reproduce those flags when diagnosing release differences.
 
-    version=$(sed -n 's/^version=//p' gradle.properties)
-    test -n "$version"
+    version=$(bash tools/validate-catalogue.sh --version)
     bundle="patches/build/libs/patches-$version.mpp"
     test -s "$bundle"
     unzip -l "$bundle"
@@ -73,7 +74,15 @@ A successful build checks compilation and the Android API surface; it does not a
 
 ## 5. Validate the generated catalogue
 
-Before reviewing a build, confirm the bundle exists, contains classes.dex and has the correct manifest Version (inspect with unzip -p "$bundle" META-INF/MANIFEST.MF). Check the generated JSON against the source, not a previous release copied from main:
+Run the repository's validator before and after the build. Before generation, --published checks the catalogue against the published metadata version (which may legitimately lag Gradle); after generation, pass the actual bundle and catalogue:
+
+    bash tools/validate-catalogue.sh patches-list.json "$bundle"
+
+The validator checks stable version, JSON structure, unique nonempty names, boolean defaults, the two approved default patches, exact package/version/code/ABI mapping, XAPK requirement, minimum SDK and experimental status. It also checks the expected filename, ZIP CRCs and required nonempty manifest, Kotlin class and Android DEX entries, class/DEX headers and manifest Version. Its synthetic fixtures verify rejection of malformed or incompatible catalogue and archive cases; they do not exercise runtime patching or cryptographic signature validation. The validator currently requires a nonempty inventory rather than exactly ten names, so additionally check the current expected count and compare the full names/descriptions/options against source:
+
+    jq -e '(.patches | length) == 10' patches-list.json
+
+For an intentional app version update, revise the validator and its fixtures in the same reviewed version-support effort. The following supplemental check documents the current baseline expectations:
 
     jq -e --arg v "$version" '
       .version == $v and
@@ -170,7 +179,7 @@ Release checklist:
 
 1. Review patch scope and compatibility evidence; complete relevant runtime tests or explicitly disclose experimental limitations. Confirm canonical/gzip consistency, clean build, generated catalogue and artifact checks.
 2. Ensure the real signing public key is tracked on main and matches the configured private secret. At this baseline no public key file exists on main, and secret availability cannot be inferred. Complete signing setup first.
-3. **Resolve the existing CI version-bump blocker in separate reviewed work:** build.yml currently checks/uploads patches-0.1.0.mpp literally, so a different version may build successfully but fail the CI artifact check. Do not bypass the check or rename an artifact to misrepresent its version. Also note the direct gzip extraction described above. This cleanup does not alter workflows.
+3. Confirm the build workflow resolves the expected artifact filename from gradle.properties using tools/validate-catalogue.sh --version and validates the actual output. The former fixed 0.1.0 path has been removed on main. Confirm canonical/gzip consistency on the tagged commit because the release workflow still extracts directly. This cleanup does not alter workflows.
 4. Bump gradle.properties through review to the next appropriate stable semantic version. Do not bump merely to publish this docs-only cleanup; select the next version when intentionally releasing. Confirm new version is greater than the previous metadata and all existing stable releases (including drafts), and ensure a green build.
 5. Merge the reviewed version/public-key changes through normal review; tag only the intended main commit, after pulling and inspecting it:
 

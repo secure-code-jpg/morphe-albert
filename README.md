@@ -56,7 +56,7 @@ Build and generate the local catalogue (configure GitHub Packages read credentia
     sh tools/verify-source.sh
     ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon
 
-The `.mpp` output is written to `patches/build/libs/`. The local catalogue generation updates `patches-list.json`; do not commit this as published metadata from a development build. See the maintainer guide for validation and known CI limitations.
+The `.mpp` output is written to `patches/build/libs/`. The local catalogue generation updates `patches-list.json`; do not commit this as published metadata from a development build. Validate the generated catalogue and bundle with `tools/validate-catalogue.sh` as described in the maintainer guide.
 
 ## Maintainer documentation
 
@@ -64,7 +64,7 @@ The `.mpp` output is written to `patches/build/libs/`. The local catalogue gener
 - [Runtime validation matrix](docs/runtime-validation.md) — independent patch tests and privacy/functionality checks; not evidence of completed tests.
 - [Signed releases](SIGNING.md) — key setup, tag-driven publication and failure recovery.
 
-The privacy coverage audit (`docs/tracking-coverage.md`) is pending in separate PR #5 and is not yet on `main`; add its relative link after that document lands. No audit results are assumed here.
+- [Privacy coverage audit](docs/tracking-coverage.md) — static coverage, residual tracking paths, evidence and risk-ranked investigations; not a runtime verdict.
 
 ## Scope and limitations
 
