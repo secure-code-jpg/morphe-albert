@@ -36,12 +36,19 @@ The default set is conservative. Enable optional patches individually and test t
 
 Requirements: Java 21 and internet access for Gradle/Morphe dependencies.
 
-The Kotlin implementation is stored as gzip-compressed source at:
-patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz
+The canonical implementation is the readable Kotlin file at:
+`patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt`.
+The adjacent `.kt.gz` is a generated compatibility copy; do not edit it directly.
 
-To inspect/build locally, expand it first:
+After editing the Kotlin source, regenerate and verify the compressed copy:
 
-    sh tools/expand-source.sh
+    sh tools/compress-source.sh
+    sh tools/verify-source.sh
+
+Commit both files together. Compression uses `gzip -n -9` (no stored filename or timestamp; use GNU gzip for reproducible output). The legacy `sh tools/expand-source.sh` command now verifies consistency without overwriting the canonical file. A mismatch or missing file fails the command.
+
+Build locally:
+
     ./gradlew buildAndroid --no-daemon
 
 The .mpp output is written to patches/build/libs/. Pull requests run a build check and upload the bundle as a workflow artifact. A successful build on main publishes the versioned .mpp release and updates the Morphe source metadata.
