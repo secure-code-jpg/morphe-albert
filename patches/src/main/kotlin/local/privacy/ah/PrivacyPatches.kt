@@ -14,6 +14,7 @@ private val compatibility = Compatibility(
     name = "Albert Heijn",
     packageName = PACKAGE,
     apkFileType = ApkFileType.XAPK_REQUIRED,
+    signatures = setOf("8635e5cd6e4e61bf18446d3ca78e25c115b35ad9916c2b6f87e8a8be7a82891c"),
     targets = listOf(AppTarget(version = VERSION, versionCode = 1808940890,
         isExperimental = true, minSdk = 32)),
 )
