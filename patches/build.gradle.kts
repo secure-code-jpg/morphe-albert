@@ -13,10 +13,9 @@ plugins {
 group = "local.privacy.ah"
 
 patches {
-    // TODO: Update this section with your project details.
     about {
         name = "Albert Heijn Privacy Patches"
-        description = "Version-locked privacy patches for Albert Heijn 9.50.0."
+        description = "Experimental, version-locked privacy patches for Albert Heijn 9.50.0."
         source = "https://github.com/secure-code-jpg/morphe-albert"
         author = "secure-code-jpg"
         contact = "https://github.com/secure-code-jpg/morphe-albert/issues"
