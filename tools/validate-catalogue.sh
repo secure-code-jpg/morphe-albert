@@ -11,7 +11,9 @@ if [[ "$#" -eq 1 && "$1" == --version ]]; then
     printf '%s\n' "$version"
     exit 0
 fi
+published=false
 if [[ "$#" -eq 1 && "$1" == --published ]]; then
+    published=true
     # Published metadata may legitimately lag the build version until release succeeds.
     version="$(jq -ers 'if length == 1 and (.[0].version | type == "string") then .[0].version else error("invalid published metadata") end' "$root/patches-bundle.json")"
     [[ "$version" =~ $semver ]] || fail "Invalid published metadata version"
@@ -22,7 +24,7 @@ catalogue="$1"
 
 # Slurp to reject empty files and multiple JSON documents. Every nested
 # compatibility entry must pass, not just the first patch or target.
-jq -es --arg version "$version" '
+jq -es --arg version "$version" --arg pin "8635e5cd6e4e61bf18446d3ca78e25c115b35ad9916c2b6f87e8a8be7a82891c" --argjson published "$published" '
     def approved:
         ["Disable Firebase collection defaults", "Remove advertising identifier permissions"];
     def target:
@@ -38,6 +40,7 @@ jq -es --arg version "$version" '
         type == "object"
         and .packageName == "com.icemobile.albertheijn"
         and .apkFileType == "XAPK_REQUIRED"
+        and (if $published and $version == "0.1.0" then .signatures == null else .signatures == [$pin] end)
         and (.targets | type == "array" and length == 1 and all(.[]; target));
     def patch:
         type == "object"

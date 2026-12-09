@@ -7,7 +7,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 version="$(bash "$validator" --version)"
 # Use the real published catalogue as a baseline, replacing only the fixture's
 # release version so the tests also work during a version bump.
-jq --arg version "$version" '.version = $version' "$root/patches-list.json" > "$tmp/good.json"
+jq --arg version "$version" --arg pin "8635e5cd6e4e61bf18446d3ca78e25c115b35ad9916c2b6f87e8a8be7a82891c" '.version = $version | (.patches[].compatiblePackages[].signatures) = [$pin]' "$root/patches-list.json" > "$tmp/good.json"
 
 reject() {
     local label="$1"
@@ -37,6 +37,9 @@ mutate "null compatibility" '.patches[0].compatiblePackages = null'
 mutate "empty compatibility" '.patches[0].compatiblePackages = []'
 mutate "wrong package" '.patches[0].compatiblePackages[0].packageName = "other.app"'
 mutate "wrong APK type" '.patches[0].compatiblePackages[0].apkFileType = "APK"'
+mutate "missing certificate pin" 'del(.patches[0].compatiblePackages[0].signatures)'
+mutate "wrong certificate pin" '.patches[0].compatiblePackages[0].signatures = ["wrong"]'
+mutate "extra certificate pin" '.patches[0].compatiblePackages[0].signatures += ["wrong"]'
 mutate "empty targets" '.patches[0].compatiblePackages[0].targets = []'
 mutate "wrong app version" '.patches[0].compatiblePackages[0].targets[0].version = "9.51.0"'
 mutate "wrong version code" '.patches[0].compatiblePackages[0].targets[0].versionCodes.ARM64_V8A = 1'

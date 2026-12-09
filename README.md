@@ -74,6 +74,10 @@ The `.mpp` output is written to `patches/build/libs/`. The local catalogue gener
 - No claim is made that the app is fully tracker-free or Google-free.
 - Login, Bonuskaart, offers, receipts, barcode scanning, store finder, checkout, push and network traffic still require runtime testing on a spare device/profile.
 
+## Original APK verification
+
+Before patching, follow [APK certificate validation](docs/apk-certificate-validation.md) and run the local fail-closed XAPK preflight. The certificate pin is pending official apksigner and Manager validation; metadata alone is not an automatic all-split integrity check.
+
 ## Target compatibility
 
 - Package: com.icemobile.albertheijn
