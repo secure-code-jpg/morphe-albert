@@ -1,19 +1,23 @@
 # Albert Heijn privacy patches for Morphe
 
-A version-locked Morphe patch source for **Albert Heijn 9.50.0** (package: com.icemobile.albertheijn, version code: 1808940890).
+An independent, unofficial, version-locked Morphe patch source for **Albert Heijn 9.50.0** (package: `com.icemobile.albertheijn`, version code: `1808940890`). It is not affiliated with Albert Heijn or the Morphe project.
 
 **Target input:** the original APKPure 9.50.0 XAPK (base APK + ARM64 + mdpi splits). This patch source is experimental and must not be applied to another app version.
 
+## Project status
+
+The [v0.1.0 release](https://github.com/secure-code-jpg/morphe-albert/releases/tag/v0.1.0) publishes an experimental `.mpp` bundle. The existing release predates the mandatory signing workflow. All ten patches remain experimental; the runtime validation matrix is initially NOT RUN. Building or publishing a bundle does not establish runtime compatibility or privacy effectiveness. Only the documented 9.50.0 XAPK is supported; other app versions and untested split/ABI combinations must not be forced.
+
 ## Add to Morphe Manager
 
-After the first successful build/release on the main branch:
+Use the currently published release and matching source metadata:
 
 1. Open Morphe Manager → Sources → Add source.
 2. Enter this repository URL: https://github.com/secure-code-jpg/morphe-albert
 3. Refresh the source list and select the Albert Heijn patches.
 4. Select the original Albert Heijn 9.50.0 XAPK as the input and apply the desired patches.
 
-The repository's GitHub Actions workflow builds the .mpp bundle and publishes the first GitHub release after the PR is merged. The source cannot be used by Morphe Manager until that workflow succeeds.
+Pull requests and pushes to `main` run the build check. New releases are published only from matching, reviewed stable version tags on `main` with the required signing configuration (see [SIGNING.md](SIGNING.md)). A normal merge does not publish a release. The catalogue and bundle metadata describe the last successful publication; verify that their versions and download URL agree before using the source.
 
 ## Patches
 
@@ -47,11 +51,20 @@ After editing the Kotlin source, regenerate and verify the compressed copy:
 
 Commit both files together. Compression uses `gzip -n -9` (no stored filename or timestamp; use GNU gzip for reproducible output). The legacy `sh tools/expand-source.sh` command now verifies consistency without overwriting the canonical file. A mismatch or missing file fails the command.
 
-Build locally:
+Build and generate the local catalogue (configure GitHub Packages read credentials first):
 
-    ./gradlew buildAndroid --no-daemon
+    sh tools/verify-source.sh
+    ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon
 
-The .mpp output is written to patches/build/libs/. Pull requests run a build check and upload the bundle as a workflow artifact. A successful build on main publishes the versioned .mpp release and updates the Morphe source metadata.
+The `.mpp` output is written to `patches/build/libs/`. The local catalogue generation updates `patches-list.json`; do not commit this as published metadata from a development build. See the maintainer guide for validation and known CI limitations.
+
+## Maintainer documentation
+
+- [Maintainer guide](docs/maintainer-guide.md) — architecture, build, catalogue, compatibility and release procedures.
+- [Runtime validation matrix](docs/runtime-validation.md) — independent patch tests and privacy/functionality checks; not evidence of completed tests.
+- [Signed releases](SIGNING.md) — key setup, tag-driven publication and failure recovery.
+
+The privacy coverage audit (`docs/tracking-coverage.md`) is pending in separate PR #5 and is not yet on `main`; add its relative link after that document lands. No audit results are assumed here.
 
 ## Scope and limitations
 
@@ -67,7 +80,7 @@ The .mpp output is written to patches/build/libs/. Pull requests run a build che
 - Version: 9.50.0
 - Version code: 1808940890
 - Input type: XAPK (required)
-- Minimum Android SDK: 32
-- Morphe Patcher: 2.8.2 (via the official Morphe patches Gradle plugin)
+- Minimum Android SDK: 32 (app compatibility; separate from the API 26 patch-bundle build check)
+- Morphe Patcher: 2.8.2 (declared dependency reference; the official Morphe patches Gradle plugin supplies the dependency)
+- Experimental: yes; runtime testing required
 
-This project is independent and is not affiliated with Albert Heijn or the Morphe project.
