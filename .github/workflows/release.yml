@@ -85,11 +85,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Expand Kotlin patch source
+      - name: Verify canonical Kotlin source and catalogue validator
         run: |
-          mkdir -p patches/src/main/kotlin/local/privacy/ah
-          gzip -dc patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz \
-            > patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt
+          sh tools/verify-source.sh
+          bash tools/validate-catalogue.sh --published
+          bash tools/test-validate-catalogue.sh
 
       - name: Build and sign with Morphe Gradle plugin
         env:
@@ -108,8 +108,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s "$ASSET"
-          jq -e --arg version "$VERSION" '.version == $version and (.patches | type == "array" and length > 0)' patches-list.json >/dev/null
+          bash tools/validate-catalogue.sh patches-list.json "$ASSET"
 
           # Use the project's existing patcher dependency (not a second signing implementation).
           # An ephemeral Gradle init script supplies its actual runtime classpath.
