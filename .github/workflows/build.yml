@@ -26,6 +26,11 @@ jobs:
           bash tools/validate-catalogue.sh --published
           bash tools/test-validate-catalogue.sh
 
+      - name: Verify recorded method fingerprints and regression tests
+        run: |
+          python3 tools/check_fingerprints.py --source-only
+          python3 -m unittest discover -s tools -p 'test_check_fingerprints.py' -v
+
       - name: Resolve expected artifact version
         id: version
         shell: bash
