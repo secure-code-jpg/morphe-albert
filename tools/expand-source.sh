@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-SOURCE="$ROOT/patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz"
-OUTPUT="$ROOT/patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt"
-gzip -dc "$SOURCE" > "$OUTPUT"
-printf 'Expanded %s\n' "$OUTPUT"
+
+# The Kotlin file is now canonical. Keep the legacy build entry point,
+# but never extract over it (even when the gzip is newer).
+exec sh "$ROOT/tools/verify-source.sh"
