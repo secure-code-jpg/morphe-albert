@@ -9,4 +9,6 @@ node_modules/
 *.apkm
 *.xapk
 *.mpp
+# Morphe private signing key and local backups; the public .pub file is tracked.
 morphe-signing.key
+morphe-signing.key.*
