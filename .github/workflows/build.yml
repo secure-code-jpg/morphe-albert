@@ -15,6 +15,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify canonical Kotlin source
+        run: sh tools/verify-source.sh
+
+      - name: Validate published catalogue and run validator tests
+        run: |
+          bash tools/validate-catalogue.sh --published
+          bash tools/test-validate-catalogue.sh
+
+      - name: Resolve expected artifact version
+        id: version
+        shell: bash
+        run: |
+          version="$(bash tools/validate-catalogue.sh --version)"
+          echo "asset=patches/build/libs/patches-$version.mpp" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -22,31 +39,22 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Expand Kotlin patch source
-        run: |
-          mkdir -p patches/src/main/kotlin/local/privacy/ah
-          gzip -dc patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz \
-            > patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt
-
       - name: Build Morphe patch bundle and source catalogue
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew buildAndroid generatePatchesList --no-daemon
+        run: ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon
 
-      - name: Verify generated catalogue
-        run: |
-          test -s patches-list.json
-          jq -e '.patches | length > 0' patches-list.json
+      - name: Validate generated catalogue and actual patch bundle
+        env:
+          ASSET: ${{ steps.version.outputs.asset }}
+        run: bash tools/validate-catalogue.sh patches-list.json "$ASSET"
 
-      - name: Verify actual patch bundle
-        run: test -s patches/build/libs/patches-0.1.0.mpp
-
-      - name: Upload .mpp bundle and source catalogue
+      - name: Upload validated .mpp bundle and source catalogue
         uses: actions/upload-artifact@v4
         with:
           name: albert-heijn-privacy-patches
           path: |
-            patches/build/libs/patches-0.1.0.mpp
+            ${{ steps.version.outputs.asset }}
             patches-list.json
           if-no-files-found: error
