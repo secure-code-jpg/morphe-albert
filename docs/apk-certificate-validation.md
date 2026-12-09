@@ -31,7 +31,7 @@ The verifier requires the exact reviewed XAPK hash, exact three APK members, exp
 
 ## Morphe compatibility and enforcement boundaries
 
-All ten patches share the same Compatibility declaration; this draft pins the candidate fingerprint via signatures = setOf(...), supported by [Morphe Patcher v2.8.2 Compatibility.kt](https://github.com/MorpheApp/morphe-patcher/blob/v2.8.2/src/main/kotlin/app/morphe/patcher/patch/Compatibility.kt). Existing package/version/code/XAPK and experimental restrictions remain. The generator serializes signatures; validate the generated catalogue after building. Published metadata remains unchanged until a successful reviewed release.
+The ten original privacy patches and the four newly added ad/UI patches use three Compatibility declarations; this draft pins the same candidate fingerprint in all three via signatures = setOf(...), supported by [Morphe Patcher v2.8.2 Compatibility.kt](https://github.com/MorpheApp/morphe-patcher/blob/v2.8.2/src/main/kotlin/app/morphe/patcher/patch/Compatibility.kt). Existing package/version/code/XAPK and experimental restrictions remain. The generator serializes signatures; validate the generated catalogue after building. Published metadata remains unchanged until a successful reviewed release.
 
 Morphe compatibility metadata is not a substitute for cryptographic validation of every split. [Manager documentation](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patching-simple-mode.md) describes warning on certificate mismatch. The patch bundle cannot guarantee strict rejection in every client or invocation solely through this metadata. The independent preflight rejects invalid inputs when used; it is not automatically invoked by Manager. Do not bypass its checks or dismiss certificate warnings. A hard automatic rejection in Manager itself requires testing the exact client version and, if necessary, upstream changes before split merging.
 
@@ -40,5 +40,5 @@ Morphe compatibility metadata is not a substitute for cryptographic validation o
 - Run the preflight with real Android apksigner against the original; retain sanitized tool version, per-split signer and verification output.
 - Confirm certificate against trusted publisher/Play-distributed evidence.
 - Negative tests: changed original bytes, missing/extra split, unsigned or differently signed test input, missing verifier, and valid original. Exercise the actual verifier and Manager path; confirm rejection rather than warning/override.
-- Verify source compression, build and generate catalogue; check all ten entries contain exactly the pinned fingerprint, with no compatibility expansion.
+- Verify source compression, build and generate catalogue; check every generated entry (currently fourteen) contains exactly the pinned fingerprint, with no compatibility expansion.
 - Run the existing runtime validation matrix. No production-ready claim, no release or signing-key change is authorized by this draft.
