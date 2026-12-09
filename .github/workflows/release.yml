@@ -1,16 +1,14 @@
 name: Publish Morphe source
 
-concurrency:
-  group: morphe-source-release-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - patches-list.json
-      - patches-bundle.json
+    tags: ['v*']
   workflow_dispatch:
+
+# Serialize every release, including different tags and manual retries.
+concurrency:
+  group: morphe-source-release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -19,11 +17,67 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout
+      - name: Checkout tagged source
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Validate release version and configuration
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          [[ "$GITHUB_REF" =~ ^refs/tags/v$semver$ ]] || fail "Release requires a stable vMAJOR.MINOR.PATCH tag."
+          VERSION="${GITHUB_REF_NAME#v}"
+          TAG="$GITHUB_REF_NAME"
+          # gradle.properties is authoritative; the tag must match it exactly.
+          [[ "$(grep -Ec '^version=' gradle.properties)" == 1 ]] || fail "Expected one version in gradle.properties."
+          [[ "$(sed -n 's/^version=//p' gradle.properties)" == "$VERSION" ]] || fail "Tag and Gradle version differ."
+          git fetch origin refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main || fail "Release tag must point to a commit on main."
+
+          # Listing all releases (including drafts) fails closed on API errors.
+          # Reject older versions too, even if source metadata has not caught up.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/morphe-release-tags"
+          while IFS= read -r existing; do
+            if [[ "$existing" =~ ^v$semver$ ]]; then
+              [[ "$existing" != "$TAG" ]] || fail "Release $TAG already exists (including drafts); refusing to overwrite."
+              [[ "$(printf '%s\n%s\n' "$existing" "$TAG" | sort -V | tail -1)" == "$TAG" ]] || fail "A newer stable release already exists."
+            fi
+          done < "$RUNNER_TEMP/morphe-release-tags"
+
+          previous="$(git show origin/main:patches-bundle.json | jq -er '.version')"
+          [[ "$previous" =~ ^$semver$ && "$previous" != "$VERSION" ]] || fail "Source metadata already has this version or is invalid."
+          [[ "$(printf '%s\n%s\n' "$previous" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] || fail "Release would roll back source metadata."
+
+          [[ -n "${MORPHE_SIGNING_KEY//[[:space:]]/}" ]] || fail "Missing Actions secret MORPHE_SIGNING_KEY; signing is required."
+          [[ -s morphe-signing.pub ]] || fail "Missing morphe-signing.pub. Generate and commit the real public key before tagging; see SIGNING.md."
+          git ls-files --error-unmatch morphe-signing.pub >/dev/null || fail "Public key must be tracked."
+          [[ ! -e morphe-signing.key && ! -L morphe-signing.key ]] || fail "Private key file must not be present in CI."
+          python3 - <<'PY'
+          import base64
+          from pathlib import Path
+          key = Path("morphe-signing.pub").read_text().strip()
+          try:
+              raw = base64.b64decode(key, validate=True)
+              assert len(raw) == 32 and base64.b64encode(raw).decode() == key
+          except (ValueError, AssertionError):
+              raise SystemExit("::error::Invalid Morphe public key; expected canonical Base64 raw Ed25519.")
+          PY
+          [[ "$(git show origin/main:morphe-signing.pub)" == "$(cat morphe-signing.pub)" ]] || fail "Tagged signing key differs from main."
+
+          {
+            echo "VERSION=$VERSION"
+            echo "TAG=$TAG"
+            echo "ASSET=patches/build/libs/patches-$VERSION.mpp"
+            echo "DOWNLOAD_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/patches-$VERSION.mpp"
+          } >> "$GITHUB_ENV"
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -37,50 +91,141 @@ jobs:
           gzip -dc patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt.gz \
             > patches/src/main/kotlin/local/privacy/ah/PrivacyPatches.kt
 
-      - name: Build patch bundle and source catalogue
+      - name: Build and sign with Morphe Gradle plugin
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew buildAndroid generatePatchesList --no-daemon
-
-      - name: Verify generated catalogue
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
         run: |
-          test -s patches-list.json
-          jq -e '.patches | length > 0' patches-list.json
+          # Avoid reusing a signed/unsigned archive from a previous build.
+          ./gradlew :patches:clean :patches:buildAndroid :patches:generatePatchesList \
+            --no-daemon --no-build-cache --no-configuration-cache --rerun-tasks
 
-      - name: Update source metadata
+      - name: Verify catalogue and signed bundle with Morphe Patcher
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
           set -euo pipefail
-          VERSION="0.1.0"
-          CREATED_AT="$(date -u +%Y-%m-%dT%H:%M:%S)"
-          jq --arg version "$VERSION" \
-             --arg created_at "$CREATED_AT" \
-             --arg download_url "https://github.com/secure-code-jpg/morphe-albert/releases/download/v${VERSION}/patches-${VERSION}.mpp" \
-             '.version = $version | .created_at = $created_at | .download_url = $download_url' \
-             patches-bundle.json > patches-bundle.json.tmp
-          mv patches-bundle.json.tmp patches-bundle.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add patches-list.json patches-bundle.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: update Morphe source metadata [skip ci]"
-            git push
-          fi
+          test -s "$ASSET"
+          jq -e --arg version "$VERSION" '.version == $version and (.patches | type == "array" and length > 0)' patches-list.json >/dev/null
 
-      - name: Publish .mpp release
+          # Use the project's existing patcher dependency (not a second signing implementation).
+          # An ephemeral Gradle init script supplies its actual runtime classpath.
+          cat > "$RUNNER_TEMP/VerifyMorphe.java" <<'JAVA'
+          import app.morphe.patcher.patch.PatchBundleSignature;
+          import java.io.File;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import java.util.jar.JarFile;
+
+          class VerifyMorphe {
+              public static void main(String[] args) throws Exception {
+                  File bundle = new File(args[0]);
+                  String expected = Files.readString(Path.of(args[1])).trim();
+                  String signer = PatchBundleSignature.INSTANCE.verify(bundle);
+                  if (signer == null || !signer.equals(expected)) {
+                      throw new SecurityException("Bundle unsigned or signed by an unexpected key");
+                  }
+                  try (JarFile jar = new JarFile(bundle)) {
+                      if (!args[2].equals(jar.getManifest().getMainAttributes().getValue("Version"))
+                              || jar.getJarEntry("classes.dex") == null) {
+                          throw new SecurityException("Bundle version mismatch or missing Android DEX");
+                      }
+                  }
+                  System.out.println("Morphe signature, manifest version and Android DEX verified.");
+              }
+          }
+          JAVA
+          cat > "$RUNNER_TEMP/verify-morphe.init.gradle" <<'GRADLE'
+          gradle.projectsEvaluated {
+              def p = gradle.rootProject.project(':patches')
+              p.tasks.register('verifyReleaseBundle', Exec) {
+                  doFirst {
+                      def root = gradle.rootProject.projectDir
+                      commandLine 'java', '--class-path', p.configurations.runtimeClasspath.asPath,
+                          new File(System.getenv('RUNNER_TEMP'), 'VerifyMorphe.java').absolutePath,
+                          new File(root, System.getenv('ASSET')).absolutePath,
+                          new File(root, 'morphe-signing.pub').absolutePath,
+                          System.getenv('VERSION')
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew -I "$RUNNER_TEMP/verify-morphe.init.gradle" :patches:verifyReleaseBundle \
+            --no-daemon --no-build-cache --no-configuration-cache
+
+      - name: Publish and verify release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
           set -euo pipefail
-          VERSION="0.1.0"
-          ASSET="patches/build/libs/patches-${VERSION}.mpp"
-          test -s "$ASSET"
-          if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            gh release upload "v${VERSION}" "$ASSET" --clobber
-          else
-            gh release create "v${VERSION}" "$ASSET" \
-              --title "Albert Heijn Privacy Patches v${VERSION}" \
-              --notes "Initial Morphe patch bundle for Albert Heijn 9.50.0. Experimental and version-locked. Selected tracker suppression only; not a complete tracker or Google SDK removal."
+          # Check that the tag still resolves to the commit that was built.
+          remote_refs="$(git ls-remote --exit-code origin "$GITHUB_REF" "$GITHUB_REF^{}")"
+          remote_commit="$(printf '%s\n' "$remote_refs" | awk '$2 ~ /\^\{\}$/ { print $1; found=1 } END { if (!found) exit 1 }')" ||
+            remote_commit="$(printf '%s\n' "$remote_refs" | awk -v ref="$GITHUB_REF" '$2 == ref {print $1}')"
+          [[ "$remote_commit" == "$(git rev-parse HEAD)" ]] || { echo "::error::Release tag moved."; exit 1; }
+
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/morphe-release-tags"
+          if grep -Fxq "$TAG" "$RUNNER_TEMP/morphe-release-tags"; then
+            echo "::error::Release $TAG already exists; refusing to overwrite."
+            exit 1
           fi
-          # Remove the wrong sources archive published by the first release attempt.
-          gh release delete-asset "v${VERSION}" "patches-${VERSION}-sources.mpp" --yes || true
+
+          title="Albert Heijn Privacy Patches $TAG"
+          # Upload as a draft first. Never upload into or delete an existing release.
+          gh release create "$TAG" "$ASSET" --draft --verify-tag --title "$title" \
+            --notes "Version-locked experimental Albert Heijn privacy patches. Selected telemetry suppression, not complete tracker or Google SDK removal."
+          mkdir -p "$RUNNER_TEMP/morphe-draft"
+          gh release download "$TAG" --pattern "$(basename "$ASSET")" --dir "$RUNNER_TEMP/morphe-draft"
+          cmp "$ASSET" "$RUNNER_TEMP/morphe-draft/$(basename "$ASSET")"
+          gh release edit "$TAG" --draft=false --latest
+
+          # Verify the actual public download, not just the upload response.
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+            --connect-timeout 15 --max-time 120 \
+            --output "$RUNNER_TEMP/morphe-published.mpp" "$DOWNLOAD_URL"
+          cmp "$ASSET" "$RUNNER_TEMP/morphe-published.mpp"
+          gh release view "$TAG" --json tagName,name,isDraft,isPrerelease,publishedAt,assets > "$RUNNER_TEMP/morphe-release.json"
+          jq -e --arg tag "$TAG" --arg title "$title" --arg asset "$(basename "$ASSET")" \
+            --arg url "$DOWNLOAD_URL" '
+              .tagName == $tag and .name == $title and (.isDraft | not) and (.isPrerelease | not)
+              and (.publishedAt | type == "string" and length > 0)
+              and ([.assets[] | select(.name == $asset and .url == $url and .size > 0)] | length == 1)
+            ' "$RUNNER_TEMP/morphe-release.json" >/dev/null
+
+      - name: Publish source metadata on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The tag checkout stays immutable. Update the latest main in a separate worktree.
+          git fetch origin refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main
+          metadata="$RUNNER_TEMP/morphe-metadata"
+          git worktree add --detach "$metadata" origin/main
+          previous="$(jq -er '.version' "$metadata/patches-bundle.json")"
+          semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          [[ "$previous" =~ ^$semver$ && "$previous" != "$VERSION" &&
+            "$(printf '%s\n%s\n' "$previous" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] ||
+            { echo "::error::Source metadata is not older than the published release."; exit 1; }
+          [[ "$(cat "$metadata/morphe-signing.pub")" == "$(cat morphe-signing.pub)" ]] ||
+            { echo "::error::Signing key on main changed during release."; exit 1; }
+
+          created_at="$(jq -er '.publishedAt | sub("Z$"; "")' "$RUNNER_TEMP/morphe-release.json")"
+          public_key="$(python3 -c 'from pathlib import Path; print(Path("morphe-signing.pub").read_text().strip())')"
+          cp patches-list.json "$metadata/patches-list.json"
+          jq --arg version "$VERSION" --arg created_at "$created_at" \
+             --arg download_url "$DOWNLOAD_URL" --arg public_key "$public_key" \
+             '.version = $version | .created_at = $created_at | .download_url = $download_url
+              | .public_key = $public_key | .signature_download_url = ""' \
+             "$metadata/patches-bundle.json" > "$metadata/patches-bundle.json.tmp"
+          mv "$metadata/patches-bundle.json.tmp" "$metadata/patches-bundle.json"
+
+          git -C "$metadata" config user.name "github-actions[bot]"
+          git -C "$metadata" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$metadata" add patches-list.json patches-bundle.json
+          git -C "$metadata" commit -m "chore: publish Morphe source $TAG [skip ci]"
+          # No force/rebase: a concurrent main update must fail, not overwrite metadata.
+          git -C "$metadata" push origin HEAD:refs/heads/main
