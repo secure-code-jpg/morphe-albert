@@ -41,6 +41,24 @@ and security updates in GitHub settings; private GitHub Packages may require
 separate read-only Dependabot registry credentials. Never expose signing
 credentials to update jobs.
 
+## Additional artifact findings
+
+The checksum baseline contains the following JARs with known advisories.
+These are selected examples, not a complete vulnerability scan.
+
+| Artifact | Observed version | Advisory | Fix for this advisory |
+| --- | --- | --- | --- |
+| org.bouncycastle:bcprov-jdk18on | 1.79 | [CVE-2025-14813](https://github.com/advisories/GHSA-574f-3g2m-x479), [CVE-2026-8763](https://github.com/advisories/GHSA-9pwp-9qqc-pr26) | 1.85 addresses both; check later advisories |
+| com.google.guava:guava | 33.5.0-jre | [CVE-2026-102554](https://github.com/advisories/GHSA-xxph-c9ww-hj94) | 33.7.2-jre |
+| org.bitbucket.b_c:jose4j | 0.9.5 | [CVE-2024-29371](https://github.com/advisories/GHSA-3677-xxcr-wjqv) | 0.9.6 |
+| org.jdom:jdom2 | 2.0.6 | [CVE-2021-33813](https://github.com/advisories/GHSA-2363-cqg2-863c) | 2.0.6.1 |
+| org.apache.commons:commons-lang3 | 3.16.0 | [CVE-2025-48924](https://github.com/advisories/GHSA-j288-q9x7-2f5v) | 3.18.0 |
+
+Prioritize compatible upstream upgrades; review resolved build-plugin and
+project classpaths separately and repeat build, signing and verification tests.
+Checksum verification detects unexpected artifact changes, not known CVEs.
+The full transitive vulnerability scan and upgrade work remain outstanding.
+
 ## Verification baseline
 
 Use a clean trusted environment with Java 21 and package-read credentials:
