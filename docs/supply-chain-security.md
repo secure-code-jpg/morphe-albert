@@ -25,10 +25,14 @@ and CVE-2025-14813. See
 [GHSA-8xfc-gm6g-vgpv](https://github.com/advisories/GHSA-8xfc-gm6g-vgpv),
 [GHSA-m44j-cfrm-g8qc](https://github.com/advisories/GHSA-m44j-cfrm-g8qc),
 [GHSA-574f-3g2m-x479](https://github.com/advisories/GHSA-574f-3g2m-x479).
-Newer advisories also exist, so 1.78 is not a general remediation target.
+Newer advisories also exist, including [CVE-2026-8763](https://github.com/advisories/GHSA-9pwp-9qqc-pr26) (fixed in 1.85), so 1.78 is not a general remediation target. Guava 33.5.0-jre is in the affected range of [CVE-2026-102554](https://github.com/advisories/GHSA-xxph-c9ww-hj94) (native deserialization denial of service; fix in the 33.7.2 release).
 
-This is a declared dependency finding, not proof of resolved version or
-exploitability in the Ed25519 signing path. Do not blindly override the
+The runner-generated verification metadata includes Bouncy Castle 1.77
+metadata and 1.79 JARs, and Guava 33.5.0-jre JARs. Bouncy Castle 1.79
+is outside the affected range of the two 2024 advisories above, but inside
+the ranges of CVE-2025-14813 and CVE-2026-8763. Artifact presence does not
+establish which version is selected on each classpath or exploitability
+in the Ed25519 signing path. Do not blindly override the
 cryptographic provider in the settings plugin: its classpath differs from
 the patch runtime classpath. Review the latest Morphe plugin/patcher releases
 and test signing and verification together before upgrading. No claim that
@@ -44,10 +48,14 @@ Use a clean trusted environment with Java 21 and package-read credentials:
     bash tools/verify-gradle-wrapper.sh
     ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon --write-verification-metadata sha256
 
-The generated gradle/verification-metadata.xml is a candidate baseline, not
-independent proof of publisher authenticity. Review each entry against
-independent publisher checksums/signatures where available. Commit the reviewed
-file. Normal builds must run strict verification without regeneration. Never
+The committed gradle/verification-metadata.xml is the initial candidate
+baseline produced by [read-only CI run 31](https://github.com/secure-code-jpg/morphe-albert/actions/runs/48274801401), not independent proof of
+publisher authenticity. It contains 215 components and 373 SHA-256 artifact
+checksums, including plugin and module metadata. Before merging, review each
+entry against independent publisher checksums/signatures where available.
+Normal build and release jobs now require this file and explicitly run
+strict verification without regeneration. There are no trusted-artifact
+exceptions; signature verification is not enabled for dependencies. Never
 accept checksums automatically on a failed verification or use lenient/off
 mode to publish a release. Update metadata only in reviewed dependency PRs.
 
