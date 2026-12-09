@@ -28,8 +28,9 @@ remain unchanged until the first successful signed release.
 
 4. Commit ONLY morphe-signing.pub through normal review and merge it to main.
    This is the real expected public key, not a placeholder. Remove the local
-   private key after backup. The Gradle plugin checks the private/public
-   correspondence; the workflow also verifies the bundle with Morphe Patcher.
+   private key after backup. The release preflight derives the public key from the private seed using
+   OpenSSL (stdin only), before Gradle. The Gradle plugin checks correspondence
+   too; the workflow also verifies the bundle with Morphe Patcher.
 5. Restrict creation, updates and deletion of v* tags to trusted maintainers;
    enable GitHub immutable releases if available. Keep existing branch and
    workflow permissions. The workflow needs contents: write and packages: read
@@ -81,12 +82,32 @@ and verify the catalogue/manifest version before submitting a metadata-only PR.
 Do not roll metadata back over a newer release.
 
 GitHub Actions concurrency serializes running release jobs, but GitHub may
-replace a pending job with a newer pending job. Publish one tag at a time and
-confirm completion before tagging another.
+replace a pending job with a newer pending job. Release ordering is rechecked
+before draft creation, before promotion, and before metadata commit. Only a
+verified public download creates a completion receipt. Both metadata files are
+validated and committed together; a non-fast-forward push is rejected.
+Publish one tag at a time and confirm completion before tagging another.
+External release writers can bypass the Actions concurrency group: restrict
+release/tag writes and enable immutable releases where available. GitHub release
+publication and Git ref updates are distinct remote transactions, not a single
+atomic transaction. A failure can leave an orphan draft or public release with
+old metadata. Do not delete or overwrite it automatically.
 
 For rotation, generate a new official keypair, review and merge the new public
 key, replace the Actions secret and use a new version/tag. Morphe Manager may
 require users to confirm the new key. Never replace a historic signed asset.
+
+## Offline release-security tests
+
+    python3 tools/test-release-security.py
+    python3 tools/test-publish-release.py
+    bash tools/test-validate-catalogue.sh
+
+The first suite uses disposable Ed25519 keypairs and a real local bare Git
+repository; the second injects failures into the real publication script using
+local command doubles. No production secrets or live releases are used. These
+fixtures are not a substitute for a signed end-to-end release in a disposable
+repository with actual GitHub credentials and Morphe dependencies.
 
 ## Scope and reproducibility
 
