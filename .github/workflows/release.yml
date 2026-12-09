@@ -26,20 +26,20 @@ jobs:
 
       - name: Validate release version and configuration
         env:
-          GH_TOKEN: ${{{ secrets.GITHUB_TOKEN }}
-          MORPHE_SIGNING_KEY: ${{{ secrets.MORPHE_SIGNING_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
         shell: bash
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
           semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
           [[ "$GITHUB_REF" =~ ^refs/tags/v$semver$ ]] || fail "Release requires a stable vMAJOR.MINOR.PATCH tag."
-          VERSION="${{GITHUB_REF_NAME#v}"
+          VERSION="${GITHUB_REF_NAME#v}"
           TAG="$GITHUB_REF_NAME"
           # gradle.properties is authoritative; the tag must match it exactly.
           [[ "$(grep -Ec '^version=' gradle.properties)" == 1 ]] || fail "Expected one version in gradle.properties."
           [[ "$(sed -n 's/^version=//p' gradle.properties)" == "$VERSION" ]] || fail "Tag and Gradle version differ."
-          git fetch origin main
+          git fetch origin refs/heads/main:refs/remotes/origin/main
           git merge-base --is-ancestor HEAD origin/main || fail "Release tag must point to a commit on main."
 
           # Listing all releases (including drafts) fails closed on API errors.
@@ -56,7 +56,7 @@ jobs:
           [[ "$previous" =~ ^$semver$ && "$previous" != "$VERSION" ]] || fail "Source metadata already has this version or is invalid."
           [[ "$(printf '%s\n%s\n' "$previous" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] || fail "Release would roll back source metadata."
 
-          [[ -n "${{MORPHE_SIGNING_KEY//[[:space:]]/}" ]] || fail "Missing Actions secret MORPHE_SIGNING_KEY; signing is required."
+          [[ -n "${MORPHE_SIGNING_KEY//[[:space:]]/}" ]] || fail "Missing Actions secret MORPHE_SIGNING_KEY; signing is required."
           [[ -s morphe-signing.pub ]] || fail "Missing morphe-signing.pub. Generate and commit the real public key before tagging; see SIGNING.md."
           git ls-files --error-unmatch morphe-signing.pub >/dev/null || fail "Public key must be tracked."
           [[ ! -e morphe-signing.key && ! -L morphe-signing.key ]] || fail "Private key file must not be present in CI."
@@ -93,9 +93,9 @@ jobs:
 
       - name: Build and sign with Morphe Gradle plugin
         env:
-          GITHUB_ACTOR: ${{{ github.actor }}
-          GITHUB_TOKEN: ${{{ secrets.GITHUB_TOKEN }}
-          MORPHE_SIGNING_KEY: ${{{ secrets.MORPHE_SIGNING_KEY }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
         run: |
           # Avoid reusing a signed/unsigned archive from a previous build.
           ./gradlew :patches:clean :patches:buildAndroid :patches:generatePatchesList \
@@ -103,8 +103,8 @@ jobs:
 
       - name: Verify catalogue and signed bundle with Morphe Patcher
         env:
-          GITHUB_ACTOR: ${{{ github.actor }}
-          GITHUB_TOKEN: ${{{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -158,7 +158,7 @@ jobs:
 
       - name: Publish and verify release asset
         env:
-          GH_TOKEN: ${{{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -201,7 +201,7 @@ jobs:
         run: |
           set -euo pipefail
           # The tag checkout stays immutable. Update the latest main in a separate worktree.
-          git fetch origin main
+          git fetch origin refs/heads/main:refs/remotes/origin/main
           git merge-base --is-ancestor HEAD origin/main
           metadata="$RUNNER_TEMP/morphe-metadata"
           git worktree add --detach "$metadata" origin/main
